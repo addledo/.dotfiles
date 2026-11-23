@@ -10,7 +10,7 @@ if [[ -f "/opt/cargo/env" ]]; then
   . "/opt/cargo/env"
 fi
 
-if [[ -x mise ]]; then
+if command -v mise >/dev/null; then
   eval "$(mise activate zsh)"
 fi
 
