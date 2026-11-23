@@ -12,6 +12,9 @@ TS_SEARCH_PATHS=(~/ ~/dev ~/Chester ~/.dotfiles)
 PANE_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/tmux-sessionizer"
 PANE_CACHE_FILE="$PANE_CACHE_DIR/panes.cache"
 
+# picked dirs are logged here to order the list by frecency
+HISTORY_FILE="${XDG_DATA_HOME:-$HOME/.local/share}/tmux-sessionizer/history"
+
 
 if [[ $TS_LOG != "true" ]]; then
     if [[ -z $TS_LOG_FILE ]]; then
@@ -234,6 +237,25 @@ tilde_home() {
     awk -v home="$HOME" '$0 == home { $0 = "~" } index($0, home "/") == 1 { $0 = "~" substr($0, length(home) + 1) } 1'
 }
 
+# orders dirs on stdin by frecency from HISTORY_FILE, highest first; unvisited dirs keep their order after them
+# each visit scores like zoxide: 4 within an hour, 2 within a day, 0.5 within a week, 0.25 after that
+frecency_sort() {
+    [[ -f $HISTORY_FILE ]] || { cat; return; }
+    awk -F '\t' -v history="$HISTORY_FILE" -v now="$(date +%s)" '
+        FILENAME == history { age = now - $1; score[$2] += age < 3600 ? 4 : age < 86400 ? 2 : age < 604800 ? 0.5 : 0.25; next }
+        { print ($0 in score ? score[$0] : 0) "\t" FNR "\t" $0 }
+    ' "$HISTORY_FILE" - | sort -t $'\t' -k1,1rn -k2,2n | cut -f 3-
+}
+
+# logs a picked dir for frecency_sort, keeping the file small since old visits barely count
+record_pick() {
+    mkdir -p "$(dirname "$HISTORY_FILE")"
+    printf '%s\t%s\n' "$(date +%s)" "$(tilde_home <<< "${1%/}")" >> "$HISTORY_FILE"
+    if (($(wc -l < "$HISTORY_FILE") > 2000)); then
+        tail -n 1000 "$HISTORY_FILE" > "$HISTORY_FILE.tmp" && mv "$HISTORY_FILE.tmp" "$HISTORY_FILE"
+    fi
+}
+
 untilde_home() {
     awk -v home="$HOME" '$0 == "~" { $0 = home } index($0, "~/") == 1 { $0 = home substr($0, 2) } 1'
 }
@@ -378,13 +400,16 @@ else
     # otherwise a query starting with "." swaps in the list that includes hidden dirs
     list_dir=$(mktemp -d)
     trap 'rm -rf "$list_dir"' EXIT
-    find_dirs | tilde_home > "$list_dir/visible"
-    TS_SHOW_HIDDEN=true find_dirs | tilde_home > "$list_dir/hidden"
-    # the sessions list also shows each session's windows, dimmed after a tab; fzf only matches the first field
+    # sessions come first, most recently attached first, and also show their windows dimmed after a tab;
+    # fzf only matches the first field
     [[ -n $TMUX ]] && current_session=$(tmux display-message -p '#S')
-    tmux list-sessions -F "#{session_name}	#{W:#{window_index}:#{window_name}#{?window_active,*,} }" 2>/dev/null \
-        | awk -F '\t' -v current="$current_session" '$1 != current { print "[TMUX] " $1 "\t\033[2m" $2 "\033[0m" }' \
+    tmux list-sessions -F "#{session_last_attached}	#{session_name}	#{W:#{window_index}:#{window_name}#{?window_active,*,} }" 2>/dev/null \
+        | sort -t $'\t' -k1,1rn \
+        | awk -F '\t' -v current="$current_session" '$2 != current { print "[TMUX] " $2 "\t\033[2m" $3 "\033[0m" }' \
         > "$list_dir/sessions"
+    # dirs follow, ordered by frecency
+    { cut -f 1 "$list_dir/sessions"; find_dirs | grep -v '^\[TMUX\]' | tilde_home | frecency_sort; } > "$list_dir/visible"
+    { cut -f 1 "$list_dir/sessions"; TS_SHOW_HIDDEN=true find_dirs | grep -v '^\[TMUX\]' | tilde_home | frecency_sort; } > "$list_dir/hidden"
     echo visible > "$list_dir/key"
 
     self=$(realpath "$0")
@@ -430,7 +455,8 @@ EOF
 
     # --print-query puts the query on the first line; enter with no match still prints it, esc prints nothing
     # ctrl-x closes the highlighted session
-    { IFS= read -r query; IFS= read -r selected; } < <(fzf --print-query --ansi --delimiter '\t' --nth 1 \
+    # --tiebreak=index keeps the list order (recent sessions, then frecency) among equally good matches
+    { IFS= read -r query; IFS= read -r selected; } < <(fzf --print-query --ansi --delimiter '\t' --nth 1 --tiebreak=index \
         --bind "change:transform:. $list_dir/pick" \
         --bind "ctrl-x:transform:$self --kill {} $list_dir" \
         < "$list_dir/visible")
@@ -450,6 +476,7 @@ elif [[ "$selected" =~ ^\[TMUX\]\ (.+)$ ]]; then
     selected_name="$selected"
 else
     selected=$(untilde_home <<< "$selected")
+    record_pick "$selected"
 
     # session name is the path relative to home, e.g. ~/Chester/swift -> Chester/swift
     selected_name="${selected%/}"
