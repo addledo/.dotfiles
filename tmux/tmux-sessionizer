@@ -277,12 +277,14 @@ expand_query_dirs() {
 # closes the session for a "[TMUX] name" entry, drops it from the cached lists and prints an fzf reload
 # for the list currently shown; other entries are ignored
 kill_session_entry() {
-    [[ $kill_entry =~ ^\[TMUX\]\ (.+)$ ]] || return
+    # entries in the sessions list carry their windows after a tab
+    local entry="${kill_entry%%$'\t'*}"
+    [[ $entry =~ ^\[TMUX\]\ (.+)$ ]] || return
     tmux kill-session -t "=${BASH_REMATCH[1]}" || return
 
     local list
     for list in visible hidden sessions; do
-        grep -vFx -- "$kill_entry" "$list_dir/$list" > "$list_dir/$list.tmp"
+        awk -F '\t' -v entry="$entry" '$1 != entry' "$list_dir/$list" > "$list_dir/$list.tmp"
         mv "$list_dir/$list.tmp" "$list_dir/$list"
     done
 
@@ -378,7 +380,11 @@ else
     trap 'rm -rf "$list_dir"' EXIT
     find_dirs | tilde_home > "$list_dir/visible"
     TS_SHOW_HIDDEN=true find_dirs | tilde_home > "$list_dir/hidden"
-    grep '^\[TMUX\]' "$list_dir/visible" > "$list_dir/sessions"
+    # the sessions list also shows each session's windows, dimmed after a tab; fzf only matches the first field
+    [[ -n $TMUX ]] && current_session=$(tmux display-message -p '#S')
+    tmux list-sessions -F "#{session_name}	#{W:#{window_index}:#{window_name}#{?window_active,*,} }" 2>/dev/null \
+        | awk -F '\t' -v current="$current_session" '$1 != current { print "[TMUX] " $1 "\t\033[2m" $2 "\033[0m" }' \
+        > "$list_dir/sessions"
     echo visible > "$list_dir/key"
 
     self=$(realpath "$0")
@@ -424,10 +430,12 @@ EOF
 
     # --print-query puts the query on the first line; enter with no match still prints it, esc prints nothing
     # ctrl-x closes the highlighted session
-    { IFS= read -r query; IFS= read -r selected; } < <(fzf --print-query \
+    { IFS= read -r query; IFS= read -r selected; } < <(fzf --print-query --ansi --delimiter '\t' --nth 1 \
         --bind "change:transform:. $list_dir/pick" \
         --bind "ctrl-x:transform:$self --kill {} $list_dir" \
         < "$list_dir/visible")
+    # drop the window list shown next to sessions
+    selected="${selected%%$'\t'*}"
 fi
 
 if [[ $query == "  "* ]]; then
