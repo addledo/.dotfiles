@@ -81,6 +81,12 @@ while [[ "$#" -gt 0 ]]; do
         list_dir="$3"
         shift 2
         ;;
+    --kill)
+        # internal: used by the fzf ctrl-x binding to close the highlighted session
+        kill_entry="$2"
+        list_dir="$3"
+        shift 2
+        ;;
     -v | --version)
         echo "tmux-sessionizer version $VERSION"
         exit 0
@@ -268,6 +274,24 @@ expand_query_dirs() {
     [[ -n $dirs ]] && printf '%s\n' "$dirs" | tilde_home
 }
 
+# closes the session for a "[TMUX] name" entry, drops it from the cached lists and prints an fzf reload
+# for the list currently shown; other entries are ignored
+kill_session_entry() {
+    [[ $kill_entry =~ ^\[TMUX\]\ (.+)$ ]] || return
+    tmux kill-session -t "=${BASH_REMATCH[1]}" || return
+
+    local list
+    for list in visible hidden sessions; do
+        grep -vFx -- "$kill_entry" "$list_dir/$list" > "$list_dir/$list.tmp"
+        mv "$list_dir/$list.tmp" "$list_dir/$list"
+    done
+
+    # "/" lists never contain sessions, so only the cached lists need reloading
+    local key
+    key=$(<"$list_dir/key")
+    [[ $key == visible || $key == hidden || $key == sessions ]] && echo "reload:cat $list_dir/$key"
+}
+
 handle_session_cmd() {
     log "executing session command $session_cmd with index $session_idx split_type=$split_type"
     if ! is_tmux_running; then
@@ -338,6 +362,9 @@ handle_split_session_cmd() {
 if [[ -n $expand_query ]]; then
     expand_query_dirs
     exit 0
+elif [[ -n $kill_entry ]]; then
+    kill_session_entry
+    exit 0
 elif [[ ! -z $session_cmd ]]; then
     handle_session_cmd
 elif [[ ! -z $user_selected ]]; then
@@ -354,9 +381,11 @@ else
     grep '^\[TMUX\]' "$list_dir/visible" > "$list_dir/sessions"
     echo visible > "$list_dir/key"
 
+    self=$(realpath "$0")
+
     # fzf sources this in its shell on every query change to pick which list to show
     {
-        echo "dir='$list_dir' self='$(realpath "$0")'"
+        echo "dir='$list_dir' self='$self'"
         cat <<'EOF'
 q=$FZF_QUERY
 if [[ $q == "  "* ]]; then
@@ -394,7 +423,11 @@ EOF
     } > "$list_dir/pick"
 
     # --print-query puts the query on the first line; enter with no match still prints it, esc prints nothing
-    { IFS= read -r query; IFS= read -r selected; } < <(fzf --print-query --bind "change:transform:. $list_dir/pick" < "$list_dir/visible")
+    # ctrl-x closes the highlighted session
+    { IFS= read -r query; IFS= read -r selected; } < <(fzf --print-query \
+        --bind "change:transform:. $list_dir/pick" \
+        --bind "ctrl-x:transform:$self --kill {} $list_dir" \
+        < "$list_dir/visible")
 fi
 
 if [[ $query == "  "* ]]; then
