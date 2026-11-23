@@ -2,7 +2,7 @@
 
 
 # Configure paths here ==========================
-TS_SEARCH_PATHS=(~/ ~/dev)
+TS_SEARCH_PATHS=(~/ ~/dev ~/Chester ~/.dotfiles)
 # ===============================================
 
 
@@ -197,6 +197,13 @@ find_dirs() {
     # note: TS_SEARCH_PATHS is an array of paths to search for directories
     # if the path ends with :number, it will search for directories with a max depth of number ;)
     # if there is no number, it will search for directories with a max depth defined by TS_MAX_DEPTH or 1 if not set
+    # hidden dirs (except .dotfiles) are skipped unless TS_SHOW_HIDDEN=true; .git is always skipped
+    if [[ $TS_SHOW_HIDDEN == "true" ]]; then
+        skip_pattern='.git'
+    else
+        skip_pattern='.*'
+    fi
+
     for entry in "${TS_SEARCH_PATHS[@]}"; do
         # Check if entry as :number as suffix then adapt the maxdepth parameter
         if [[ "$entry" =~ ^([^:]+):([0-9]+)$ ]]; then
@@ -206,7 +213,7 @@ find_dirs() {
             path="$entry"
         fi
 
-        [[ -d "$path" ]] && find "$path" -mindepth 1 -maxdepth "${depth:-${TS_MAX_DEPTH:-1}}" -path '*/.git' -prune -o -type d -print
+        [[ -d "$path" ]] && find "$path" -mindepth 1 -maxdepth "${depth:-${TS_MAX_DEPTH:-1}}" -name "$skip_pattern" ! -name .dotfiles -prune -o -type d -print
     done
 }
 
@@ -282,7 +289,13 @@ if [[ ! -z $session_cmd ]]; then
 elif [[ ! -z $user_selected ]]; then
     selected="$user_selected"
 else
-    selected=$(find_dirs | fzf)
+    # a query starting with "." swaps in the list that includes hidden dirs
+    visible_list=$(mktemp)
+    hidden_list=$(mktemp)
+    trap 'rm -f "$visible_list" "$hidden_list"' EXIT
+    find_dirs > "$visible_list"
+    TS_SHOW_HIDDEN=true find_dirs > "$hidden_list"
+    selected=$(fzf --bind "change:transform:[[ {q} == .* ]] && echo 'reload-sync(cat $hidden_list)' || echo 'reload-sync(cat $visible_list)'" < "$visible_list")
 fi
 
 if [[ -z $selected ]]; then
