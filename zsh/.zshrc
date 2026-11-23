@@ -136,6 +136,16 @@ alias ls='eza'
 eval "$(starship init zsh)"
 eval "$(zoxide init zsh)"
 
+# ctrl-r cds to the current tmux session's folder (home outside tmux), keeping the typed line and leaving
+# nothing in history (insert mode only, so ctrl-r in normal mode stays vi redo)
+_cd_session() {
+    local dir=$HOME
+    [[ -n $TMUX ]] && dir=$(tmux display-message -p '#{session_path}' 2>/dev/null)
+    cd "${dir:-$HOME}" && zle reset-prompt
+}
+zle -N _cd_session
+bindkey -M viins '^R' _cd_session
+
 
 # Start tmux on open
 # if command -v tmux &> /dev/null && [ -z "$TMUX" ]; then
