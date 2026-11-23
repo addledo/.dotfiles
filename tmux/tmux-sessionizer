@@ -325,12 +325,14 @@ elif [[ ! -z $session_cmd ]]; then
 elif [[ ! -z $user_selected ]]; then
     selected="$user_selected"
 else
-    # a query containing "/" narrows into matching dirs (see expand_query_dirs)
+    # a query starting with " " shows only existing tmux sessions
+    # otherwise a query containing "/" narrows into matching dirs (see expand_query_dirs)
     # otherwise a query starting with "." swaps in the list that includes hidden dirs
     list_dir=$(mktemp -d)
     trap 'rm -rf "$list_dir"' EXIT
     find_dirs > "$list_dir/visible"
     TS_SHOW_HIDDEN=true find_dirs > "$list_dir/hidden"
+    grep '^\[TMUX\]' "$list_dir/visible" > "$list_dir/sessions"
     echo visible > "$list_dir/key"
 
     # fzf sources this in its shell on every query change to pick which list to show
@@ -338,7 +340,9 @@ else
         echo "dir='$list_dir' self='$(realpath "$0")'"
         cat <<'EOF'
 q=$FZF_QUERY
-if [[ $q == */* ]]; then
+if [[ $q == " "* ]]; then
+    key=sessions
+elif [[ $q == */* ]]; then
     key="/${q%/*}"
     [[ ${q##*/} == .* ]] && key="$key/."
 elif [[ $q == .* ]]; then
