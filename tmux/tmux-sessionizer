@@ -343,7 +343,8 @@ elif [[ ! -z $session_cmd ]]; then
 elif [[ ! -z $user_selected ]]; then
     selected="$user_selected"
 else
-    # a query starting with " " shows only existing tmux sessions
+    # a query starting with "  " creates a session with the rest of the query as its name
+    # otherwise a query starting with " " shows only existing tmux sessions
     # otherwise a query containing "/" narrows into matching dirs (see expand_query_dirs)
     # otherwise a query starting with "." swaps in the list that includes hidden dirs
     list_dir=$(mktemp -d)
@@ -358,7 +359,9 @@ else
         echo "dir='$list_dir' self='$(realpath "$0")'"
         cat <<'EOF'
 q=$FZF_QUERY
-if [[ $q == " /"* ]]; then
+if [[ $q == "  "* ]]; then
+    key=new
+elif [[ $q == " /"* ]]; then
     # browse from root; the leading space tells --expand to start at / instead of the search paths
     key="root:${q%/*}"
     [[ ${q##*/} == .* ]] && key="$key/."
@@ -377,35 +380,42 @@ fi
 # key written here would then claim a list that never loaded
 if [[ $key != "$(<"$dir/key")" ]]; then
     quote() { local sq="'" esc="'\''"; printf "'%s'" "${1//$sq/$esc}"; }
+    prompt="> "
     case $key in
         /* | root:*) cmd="$self --expand $(quote "$q") $dir" ;;
+        # empty list, so enter returns the query as the new session's name
+        new) cmd=true prompt="new session> " ;;
         *) cmd="cat $dir/$key" ;;
     esac
     # reload: (not reload(...)) so a ")" in the query can't end the action early
-    echo "reload:$cmd && echo $(quote "$key") > $dir/key"
+    echo "change-prompt($prompt)+reload:$cmd && echo $(quote "$key") > $dir/key"
 fi
 EOF
     } > "$list_dir/pick"
 
-    selected=$(fzf --bind "change:transform:. $list_dir/pick" < "$list_dir/visible")
+    # --print-query puts the query on the first line; enter with no match still prints it, esc prints nothing
+    { IFS= read -r query; IFS= read -r selected; } < <(fzf --print-query --bind "change:transform:. $list_dir/pick" < "$list_dir/visible")
 fi
 
-if [[ -z $selected ]]; then
+if [[ $query == "  "* ]]; then
+    # new session named by the query, started in home; tmux names can't contain "." or ":"
+    selected_name=$(tr .: __ <<< "${query#  }")
+    [[ -z $selected_name ]] && exit 0
+    selected="$HOME"
+elif [[ -z $selected ]]; then
     exit 0
-fi
-
-if [[ "$selected" =~ ^\[TMUX\]\ (.+)$ ]]; then
+elif [[ "$selected" =~ ^\[TMUX\]\ (.+)$ ]]; then
     selected="${BASH_REMATCH[1]}"
+    selected_name="$selected"
 else
     selected=$(untilde_home <<< "$selected")
-fi
 
-# session name is the path relative to home, e.g. ~/Chester/swift -> Chester/swift
-# ([TMUX] picks are already session names and pass through unchanged)
-selected_name="${selected%/}"
-selected_name="${selected_name#"$HOME"/}"
-[[ $selected_name == "$HOME" ]] && selected_name="~"
-selected_name=$(tr . _ <<< "$selected_name")
+    # session name is the path relative to home, e.g. ~/Chester/swift -> Chester/swift
+    selected_name="${selected%/}"
+    selected_name="${selected_name#"$HOME"/}"
+    [[ $selected_name == "$HOME" ]] && selected_name="~"
+    selected_name=$(tr . _ <<< "$selected_name")
+fi
 
 if ! is_tmux_running; then
     tmux new-session -ds "$selected_name" -c "$selected"
