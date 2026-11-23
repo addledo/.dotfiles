@@ -75,6 +75,12 @@ while [[ "$#" -gt 0 ]]; do
     --hsplit)
         split_type="hsplit"
         ;;
+    --expand)
+        # internal: used by the fzf reload when the query contains "/"
+        expand_query="$2"
+        list_dir="$3"
+        shift 2
+        ;;
     -v | --version)
         echo "tmux-sessionizer version $VERSION"
         exit 0
@@ -217,6 +223,33 @@ find_dirs() {
     done
 }
 
+# lists dirs for a query containing "/", e.g. "Ches/swift/my"
+# each segment before a "/" keeps dirs whose name fuzzy-matches it, then descends one level into their children
+# children are hidden unless the following segment starts with "."
+expand_query_dirs() {
+    local slashes="${expand_query//[^\/]/}"
+    local depth=${#slashes}
+    local segments
+    IFS=/ read -ra segments <<< "$expand_query"
+
+    local base="$list_dir/visible"
+    [[ $expand_query == .* ]] && base="$list_dir/hidden"
+    local dirs
+    dirs=$(grep -v '^\[TMUX\]' "$base")
+
+    local i skip
+    for ((i = 0; i < depth; i++)); do
+        [[ -z $dirs ]] && break
+        skip='.*'
+        [[ ${segments[$((i + 1))]} == .* ]] && skip='.git'
+        dirs=$(printf '%s\n' "$dirs" | fzf --filter "${segments[$i]}" --delimiter / --nth -1 | while IFS= read -r dir; do
+            find "$dir" -mindepth 1 -maxdepth 1 -name "$skip" -prune -o -type d -print 2>/dev/null
+        done)
+    done
+
+    [[ -n $dirs ]] && printf '%s\n' "$dirs"
+}
+
 handle_session_cmd() {
     log "executing session command $session_cmd with index $session_idx split_type=$split_type"
     if ! is_tmux_running; then
@@ -284,18 +317,51 @@ handle_split_session_cmd() {
     fi
 }
 
-if [[ ! -z $session_cmd ]]; then
+if [[ -n $expand_query ]]; then
+    expand_query_dirs
+    exit 0
+elif [[ ! -z $session_cmd ]]; then
     handle_session_cmd
 elif [[ ! -z $user_selected ]]; then
     selected="$user_selected"
 else
-    # a query starting with "." swaps in the list that includes hidden dirs
-    visible_list=$(mktemp)
-    hidden_list=$(mktemp)
-    trap 'rm -f "$visible_list" "$hidden_list"' EXIT
-    find_dirs > "$visible_list"
-    TS_SHOW_HIDDEN=true find_dirs > "$hidden_list"
-    selected=$(fzf --bind "change:transform:[[ {q} == .* ]] && echo 'reload-sync(cat $hidden_list)' || echo 'reload-sync(cat $visible_list)'" < "$visible_list")
+    # a query containing "/" narrows into matching dirs (see expand_query_dirs)
+    # otherwise a query starting with "." swaps in the list that includes hidden dirs
+    list_dir=$(mktemp -d)
+    trap 'rm -rf "$list_dir"' EXIT
+    find_dirs > "$list_dir/visible"
+    TS_SHOW_HIDDEN=true find_dirs > "$list_dir/hidden"
+    echo visible > "$list_dir/key"
+
+    # fzf sources this in its shell on every query change to pick which list to show
+    {
+        echo "dir='$list_dir' self='$(realpath "$0")'"
+        cat <<'EOF'
+q=$FZF_QUERY
+if [[ $q == */* ]]; then
+    key="/${q%/*}"
+    [[ ${q##*/} == .* ]] && key="$key/."
+elif [[ $q == .* ]]; then
+    key=hidden
+else
+    key=visible
+fi
+# only reload when the list would change, so typing after the last "/" searches nothing
+# the reload records its key itself once it finishes: fzf drops reloads for stale queries, and a
+# key written here would then claim a list that never loaded
+if [[ $key != "$(<"$dir/key")" ]]; then
+    quote() { local sq="'" esc="'\''"; printf "'%s'" "${1//$sq/$esc}"; }
+    case $key in
+        /*) cmd="$self --expand $(quote "$q") $dir" ;;
+        *) cmd="cat $dir/$key" ;;
+    esac
+    # reload: (not reload(...)) so a ")" in the query can't end the action early
+    echo "reload:$cmd && echo $(quote "$key") > $dir/key"
+fi
+EOF
+    } > "$list_dir/pick"
+
+    selected=$(fzf --bind "change:transform:. $list_dir/pick" < "$list_dir/visible")
 fi
 
 if [[ -z $selected ]]; then
@@ -306,7 +372,12 @@ if [[ "$selected" =~ ^\[TMUX\]\ (.+)$ ]]; then
     selected="${BASH_REMATCH[1]}"
 fi
 
-selected_name=$(basename "$selected" | tr . _)
+# session name is the path relative to home, e.g. ~/Chester/swift -> Chester/swift
+# ([TMUX] picks are already session names and pass through unchanged)
+selected_name="${selected%/}"
+selected_name="${selected_name#"$HOME"/}"
+[[ $selected_name == "$HOME" ]] && selected_name="~"
+selected_name=$(tr . _ <<< "$selected_name")
 
 if ! is_tmux_running; then
     tmux new-session -ds "$selected_name" -c "$selected"
