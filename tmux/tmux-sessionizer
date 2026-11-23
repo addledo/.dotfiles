@@ -227,23 +227,32 @@ find_dirs() {
 # each segment before a "/" keeps dirs whose name fuzzy-matches it, then descends one level into their children
 # children are hidden unless the following segment starts with "."
 expand_query_dirs() {
+    # a leading " /" browses from root: start from the top-level dirs of / and skip the empty first segment
+    local dirs start=0
+    if [[ $expand_query == " /"* ]]; then
+        expand_query=${expand_query# }
+        dirs=$(for d in /*/; do echo "${d%/}"; done)
+        start=1
+    fi
+
     local slashes="${expand_query//[^\/]/}"
     local depth=${#slashes}
     local segments
     IFS=/ read -ra segments <<< "$expand_query"
 
-    local base="$list_dir/visible"
-    [[ $expand_query == .* ]] && base="$list_dir/hidden"
-    local dirs
-    dirs=$(grep -v '^\[TMUX\]' "$base")
+    if ((start == 0)); then
+        local base="$list_dir/visible"
+        [[ $expand_query == .* ]] && base="$list_dir/hidden"
+        dirs=$(grep -v '^\[TMUX\]' "$base")
+    fi
 
     local i skip
-    for ((i = 0; i < depth; i++)); do
+    for ((i = start; i < depth; i++)); do
         [[ -z $dirs ]] && break
         skip='.*'
         [[ ${segments[$((i + 1))]} == .* ]] && skip='.git'
         dirs=$(printf '%s\n' "$dirs" | fzf --filter "${segments[$i]}" --delimiter / --nth -1 | while IFS= read -r dir; do
-            find "$dir" -mindepth 1 -maxdepth 1 -name "$skip" -prune -o -type d -print 2>/dev/null
+            find -H "$dir" -mindepth 1 -maxdepth 1 -name "$skip" -prune -o -type d -print 2>/dev/null
         done)
     done
 
@@ -340,7 +349,11 @@ else
         echo "dir='$list_dir' self='$(realpath "$0")'"
         cat <<'EOF'
 q=$FZF_QUERY
-if [[ $q == " "* ]]; then
+if [[ $q == " /"* ]]; then
+    # browse from root; the leading space tells --expand to start at / instead of the search paths
+    key="root:${q%/*}"
+    [[ ${q##*/} == .* ]] && key="$key/."
+elif [[ $q == " "* ]]; then
     key=sessions
 elif [[ $q == */* ]]; then
     key="/${q%/*}"
@@ -356,7 +369,7 @@ fi
 if [[ $key != "$(<"$dir/key")" ]]; then
     quote() { local sq="'" esc="'\''"; printf "'%s'" "${1//$sq/$esc}"; }
     case $key in
-        /*) cmd="$self --expand $(quote "$q") $dir" ;;
+        /* | root:*) cmd="$self --expand $(quote "$q") $dir" ;;
         *) cmd="cat $dir/$key" ;;
     esac
     # reload: (not reload(...)) so a ")" in the query can't end the action early
