@@ -223,6 +223,15 @@ find_dirs() {
     done
 }
 
+# paths under $HOME are shown as ~/... in fzf so the home prefix doesn't add noise to fuzzy matches
+tilde_home() {
+    awk -v home="$HOME" '$0 == home { $0 = "~" } index($0, home "/") == 1 { $0 = "~" substr($0, length(home) + 1) } 1'
+}
+
+untilde_home() {
+    awk -v home="$HOME" '$0 == "~" { $0 = home } index($0, "~/") == 1 { $0 = home substr($0, 2) } 1'
+}
+
 # lists dirs for a query containing "/", e.g. "Ches/swift/my"
 # each segment before a "/" keeps dirs whose name fuzzy-matches it, then descends one level into their children
 # children are hidden unless the following segment starts with "."
@@ -243,7 +252,7 @@ expand_query_dirs() {
     if ((start == 0)); then
         local base="$list_dir/visible"
         [[ $expand_query == .* ]] && base="$list_dir/hidden"
-        dirs=$(grep -v '^\[TMUX\]' "$base")
+        dirs=$(grep -v '^\[TMUX\]' "$base" | untilde_home)
     fi
 
     local i skip
@@ -256,7 +265,7 @@ expand_query_dirs() {
         done)
     done
 
-    [[ -n $dirs ]] && printf '%s\n' "$dirs"
+    [[ -n $dirs ]] && printf '%s\n' "$dirs" | tilde_home
 }
 
 handle_session_cmd() {
@@ -339,8 +348,8 @@ else
     # otherwise a query starting with "." swaps in the list that includes hidden dirs
     list_dir=$(mktemp -d)
     trap 'rm -rf "$list_dir"' EXIT
-    find_dirs > "$list_dir/visible"
-    TS_SHOW_HIDDEN=true find_dirs > "$list_dir/hidden"
+    find_dirs | tilde_home > "$list_dir/visible"
+    TS_SHOW_HIDDEN=true find_dirs | tilde_home > "$list_dir/hidden"
     grep '^\[TMUX\]' "$list_dir/visible" > "$list_dir/sessions"
     echo visible > "$list_dir/key"
 
@@ -387,6 +396,8 @@ fi
 
 if [[ "$selected" =~ ^\[TMUX\]\ (.+)$ ]]; then
     selected="${BASH_REMATCH[1]}"
+else
+    selected=$(untilde_home <<< "$selected")
 fi
 
 # session name is the path relative to home, e.g. ~/Chester/swift -> Chester/swift
