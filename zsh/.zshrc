@@ -10,6 +10,11 @@ if [[ -f "/opt/cargo/env" ]]; then
   . "/opt/cargo/env"
 fi
 
+# Homebrew sbin (macOS)
+if [[ -d /opt/homebrew/sbin ]]; then
+  export PATH="/opt/homebrew/sbin:$PATH"
+fi
+
 if command -v mise >/dev/null; then
   eval "$(mise activate zsh)"
 fi
