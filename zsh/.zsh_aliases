@@ -35,7 +35,7 @@ alias vi='nvim'
 alias ff='firefox'
 
 #Chester VPN
-alias cvpn='sudo openvpn ~/Chester/vpn-profile.ovpn'
+alias cvpn='sudo openvpn ~/Chester/UoC-Student-VPN-Profile.ovpn'
 
 #Clipboard
 alias c='wl-copy -n'
