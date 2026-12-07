@@ -7,6 +7,7 @@
 ;;   nav      - cursor navigation  (hold f / j)
 ;;   num      - numpad                (hold e / i)
 ;;   win      - ctrl-alt-keypad for AeroSpace, numpad layout (hold v / caps)
+;;   (caps: tap = caps-word, double-tap = caps lock)
 ;;   mouse    - mouse movement, ijkl + space click (hold r)
 ;;   mouse-l  - mouse movement, esdf + space click (hold u)
 ;;   fn       - mac media keys / function row (hold fn)
@@ -49,6 +50,7 @@
   nav (layer-while-held nav)
   num (layer-while-held num)
   win (layer-while-held win)
+  caps (tap-hold-release $tap-time $hold-time (tap-dance 200 ((caps-word 2000) caps)) @win)
   mse (layer-while-held mouse)
   msl (layer-while-held mouse-l)
   sym (layer-while-held sym)
@@ -66,7 +68,8 @@
   l (tap-hold-release $tap-time $hold-time l rctl)
   ; (tap-hold-release $tap-time $hold-time ; ralt)
 
-  ;; layer triggers: v -> win (caps too, see base layer), space -> sym
+  ;; caps: tap = caps-word, double-tap = caps lock, hold = win layer
+  ;; layer triggers: v -> win, space -> sym
   v   (tap-hold-release $tap-time $hold-time v @win)
   e   (tap-hold-release $tap-time $hold-time e @num)
   i   (tap-hold-release $tap-time $hold-time i @num)
@@ -123,7 +126,7 @@
    @fnl  f1    f2   f3   f4   f5  f6    f7   f8   f9   f10   f11   f12
     1    2    3    4    5       6    7    8    9    0       -    =    bspc
   tab         q    w    @e   @r   t       y    @u   @i   o    p       [    ]    ret
-  @win         @a   @s   @d   @f   @g      @h   @j   @k   @l   @;      '    \
+  @caps        @a   @s   @d   @f   @g      @h   @j   @k   @l   @;      '    \
   lsft   `       z    x    c    @v   b       n    m    ,    .    /       rsft
          lctl lalt lmet          @spc           ret  ralt
 )
