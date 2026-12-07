@@ -5,20 +5,27 @@
 ;;   base     - alpha + home-row mods
 ;;   sym      - symbols            (hold space)
 ;;   nav      - cursor navigation  (hold f / j)
-;;   win      - F13-F21 for AeroSpace, numpad layout (hold r / u)
+;;   num      - numpad                (hold e / i)
+;;   win      - ctrl-alt-keypad for AeroSpace, numpad layout (hold v / caps)
+;;   mouse    - mouse movement, ijkl + space click (hold r)
+;;   mouse-l  - mouse movement, esdf + space click (hold u)
 ;;   fn       - mac media keys / function row (hold fn)
 ;;
 ;; Home-row mods (both base and sym), matching the Ferris:
 ;;   left   a=alt  s=ctrl d=shift      g=gui
 ;;   right  h=gui         k=shift l=ctrl ;=alt
 ;;
-;; The win layer emits F13-F20, which the AeroSpace config binds to
-;; workspaces 1-8 (bare = switch, shift = move window). F21 (numpad 9)
-;; is emitted but AeroSpace caps at f20, so it is currently unbound.
+;; The win layer emits ctrl-alt-kp1..kp9 on m , . j k l u i o and
+;; ctrl-alt-kp0 on n, which the AeroSpace config binds to workspaces 1-9 and 0,
+;; plus ctrl-alt-kp- on space for workspace 10
+;; (bare = switch, hold d for shift = move window).
 
 (defcfg
 ;; Set to no if you only use the keys defined in defsrc.
   process-unmapped-keys yes
+;; Even diagonals: share acceleration between axes and send both together.
+  movemouse-inherit-accel-state yes
+  movemouse-smooth-diagonals yes
 )
 
 (defsrc
@@ -40,7 +47,10 @@
 
 (defalias
   nav (layer-while-held nav)
+  num (layer-while-held num)
   win (layer-while-held win)
+  mse (layer-while-held mouse)
+  msl (layer-while-held mouse-l)
   sym (layer-while-held sym)
   fnl (tap-hold 200 200 fn (layer-toggle fn))
 
@@ -56,9 +66,14 @@
   l (tap-hold-release $tap-time $hold-time l rctl)
   ; (tap-hold-release $tap-time $hold-time ; ralt)
 
-  ;; layer triggers: r/u -> win, space -> sym
-  r   (tap-hold-release $tap-time $hold-time r @win)
-  u   (tap-hold-release $tap-time $hold-time u @win)
+  ;; layer triggers: v -> win (caps too, see base layer), space -> sym
+  v   (tap-hold-release $tap-time $hold-time v @win)
+  e   (tap-hold-release $tap-time $hold-time e @num)
+  i   (tap-hold-release $tap-time $hold-time i @num)
+  ;; r / u -> mouse use plain tap-hold (time only), so fast rolls like "r<space>"
+  ;; or "ri" type normally instead of clicking / moving the mouse
+  r   (tap-hold $tap-time $hold-time r @mse)
+  u   (tap-hold $tap-time $hold-time u @msl)
   spc (tap-hold-release $tap-time $hold-time spc @sym)
 
   ;; sym-layer home-row mods (tap = symbol via layout-independent unicode, hold = mod)
@@ -70,6 +85,16 @@
   sym-k (tap-hold-release $tap-time $hold-time (unicode U+0028) rsft)  ;; (
   sym-l (tap-hold-release $tap-time $hold-time (unicode U+0029) rctl)  ;; )
   sym-; (tap-hold-release $tap-time $hold-time (unicode U+0027) ralt)  ;; apostrophe
+
+  ;; num-layer home-row mods (tap = digit, hold = mod)
+  num-5 (tap-hold-release $tap-time $hold-time 5 rsft)
+  num-6 (tap-hold-release $tap-time $hold-time 6 rctl)
+
+  ;; mouse movement: interval ms, ms to reach max speed, min px, max px
+  ms-u (movemouse-accel-up    8 600 1 14)
+  ms-d (movemouse-accel-down  8 600 1 14)
+  ms-l (movemouse-accel-left  8 600 1 14)
+  ms-r (movemouse-accel-right 8 600 1 14)
 
   ;; sym-layer plain symbols (layout-independent unicode output)
   u-hash  (unicode U+0023)  ;; hash
@@ -92,18 +117,14 @@
   u-lbkt  (unicode U+005B)  ;; [
   u-rbkt  (unicode U+005D)  ;; ]
   u-scln  (unicode U+003B)  ;; semicolon
-
-  ;; win-layer F-key home-row mods (tap = F-key, hold = mod)
-  win-k (tap-hold-release $tap-time $hold-time f17 rsft)
-  win-l (tap-hold-release $tap-time $hold-time f18 rctl)
 )
 
 (deflayer base
    @fnl  f1    f2   f3   f4   f5  f6    f7   f8   f9   f10   f11   f12
     1    2    3    4    5       6    7    8    9    0       -    =    bspc
-  tab         q    w    e    @r   t       y    @u   i    o    p       [    ]    ret
+  tab         q    w    @e   @r   t       y    @u   @i   o    p       [    ]    ret
   @win         @a   @s   @d   @f   @g      @h   @j   @k   @l   @;      '    \
-  lsft   `       z    x    c    v    b       n    m    ,    .    /       rsft
+  lsft   `       z    x    c    @v   b       n    m    ,    .    /       rsft
          lctl lalt lmet          @spc           ret  ralt
 )
 
@@ -127,14 +148,44 @@
          _    _    _             _              _    _
 )
 
-;; aerospace workspaces (F13-F21, numpad) — hold r / u
+;; numbers — hold e / i
+(deflayer num
+    _    _     _    _    _    _   _     _    _    _    _     _     _
+    _    _     _    _    _       _    _    _    _    _       _    _    _
+  _              XX   XX   XX   XX   XX      XX   7    8    9    XX      _    _    _
+  _              esc  lctl lsft tab  rmet    ,    4    @num-5 @num-6 .   _    _
+  _      _       XX   XX   XX   XX   XX      /    1    2    3    spc     _
+         _    _    bspc          0              spc  _
+)
+
+;; aerospace workspaces (ctrl-alt-keypad, numpad layout) — hold v / caps
 (deflayer win
     _    _     _    _    _    _   _     _    _    _    _     _     _
     _    _     _    _    _       _    _    _    _    _       _    _    _
-  _              _    _    _    _    _       _    f19  f20  f21  _       _    _    _
-  _              lalt lctl lsft _    lmet    lmet f16  @win-k @win-l ralt _  _
-  _      _       _    _    _    _    _       _    f13  f14  f15  _       _
-         _    _    _             _              _    _
+  _              _    _    _    _    _       _    C-A-kp7 C-A-kp8 C-A-kp9  _    _    _    _
+  _              lalt lctl lsft _    lmet    lmet C-A-kp4 C-A-kp5 C-A-kp6  ralt _    _
+  _      _       _    _    _    _    _       C-A-kp0 C-A-kp1 C-A-kp2 C-A-kp3  _    _
+         _    _    _          C-A-kp-           _    _
+)
+
+;; mouse (i/k up/down, j/l left/right, space click) — hold r
+(deflayer mouse
+    _    _     _    _    _    _   _     _    _    _    _     _     _
+    _    _     _    _    _       _    _    _    _    _       _    _    _
+  _              _    _    _    _    _       _    _    @ms-u _    _      _    _    _
+  _              lalt lctl lsft _    lmet    _    @ms-l @ms-d @ms-r _    _    _
+  _      _       _    _    _    _    _       _    _    _    _    _       _
+         _    _    _             mlft              _    _
+)
+
+;; left-hand mouse (e/d up/down, s/f left/right, space click) — hold u
+(deflayer mouse-l
+    _    _     _    _    _    _   _     _    _    _    _     _     _
+    _    _     _    _    _       _    _    _    _    _       _    _    _
+  _              _    _    @ms-u _    _      _    _    _    _    _       _    _    _
+  _              _    @ms-l @ms-d @ms-r _    rmet _    rsft rctl ralt    _    _
+  _      _       _    _    _    _    _       _    _    _    _    _       _
+         _    _    _             mlft              _    _
 )
 
 ;; mac media keys / function row — hold fn
