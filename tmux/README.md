@@ -61,6 +61,18 @@ A session is named after its path relative to your home folder: `~/Chester/CO607
 
 tmux doesn't allow `.` or `:` in session names, so they become `_`: `~/.dotfiles/tmux` becomes `_dotfiles/tmux`. The `status-left` setting in `tmux.conf` shows a leading `_` as `.` in the status bar. Real underscores (`gb_app`) are shown as they are.
 
+## Session folders
+
+Each session has a root folder: the folder it was created in. New windows and panes start there.
+
+| Key | Action | Defined in |
+|---|---|---|
+| `ctrl-r` (zsh, insert mode) | `cd` to the session's root, keeping what you've typed; goes to `~` outside tmux | `zsh/.zshrc` |
+| `prefix R` | make the current pane's folder the session's root | `tmux.conf` |
+| `prefix L` | switch to the last session (tmux default) | |
+
+`prefix R` is meant for sessions you created by hand or with two spaces, which start in `~`. On a sessionizer session it changes the folder but not the name. The new root is lost if the tmux server restarts.
+
 ## Frecency
 
 Each folder you pick is logged to `${XDG_DATA_HOME:-~/.local/share}/tmux-sessionizer/history`. A folder's score adds up its visits: 4 points each within the last hour, 2 within a day, 0.5 within a week and 0.25 after that. While you type, fzf still ranks by match quality first; frecency only decides the order of equally good matches.
