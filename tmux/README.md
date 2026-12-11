@@ -77,6 +77,8 @@ Each session has a root folder: the folder it was created in. New windows and pa
 
 Each folder you pick is logged to `${XDG_DATA_HOME:-~/.local/share}/tmux-sessionizer/history`. A folder's score adds up its visits: 4 points each within the last hour, 2 within a day, 0.5 within a week and 0.25 after that. While you type, fzf still ranks by match quality first; frecency only decides the order of equally good matches.
 
+Folders you picked that the search paths don't reach, through a `/` search or a shortcut key, are added to the list once their score reaches `FRECENCY_MIN` (1 by default: one visit within a day, two within a week, or four older ones). They're dropped again if the folder no longer exists.
+
 Picking an open session or creating one with two spaces isn't logged; sessions are ordered by when you last used them instead. Delete the history file to reset the ordering.
 
 ## Configuration

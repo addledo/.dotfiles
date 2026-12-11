@@ -14,6 +14,9 @@ PANE_CACHE_FILE="$PANE_CACHE_DIR/panes.cache"
 
 # picked dirs are logged here to order the list by frecency
 HISTORY_FILE="${XDG_DATA_HOME:-$HOME/.local/share}/tmux-sessionizer/history"
+# dirs outside the search paths are listed once their frecency reaches this
+# (1 = a visit within a day, two within a week, or four older ones)
+FRECENCY_MIN=1
 
 
 if [[ $TS_LOG != "true" ]]; then
@@ -239,12 +242,19 @@ tilde_home() {
 
 # orders dirs on stdin by frecency from HISTORY_FILE, highest first; unvisited dirs keep their order after them
 # each visit scores like zoxide: 4 within an hour, 2 within a day, 0.5 within a week, 0.25 after that
+# dirs from history that aren't on stdin (picked via "/" or a shortcut) are added once they reach FRECENCY_MIN
 frecency_sort() {
     [[ -f $HISTORY_FILE ]] || { cat; return; }
-    awk -F '\t' -v history="$HISTORY_FILE" -v now="$(date +%s)" '
+    local score index dir
+    awk -F '\t' -v history="$HISTORY_FILE" -v now="$(date +%s)" -v min="$FRECENCY_MIN" '
         FILENAME == history { age = now - $1; score[$2] += age < 3600 ? 4 : age < 86400 ? 2 : age < 604800 ? 0.5 : 0.25; next }
-        { print ($0 in score ? score[$0] : 0) "\t" FNR "\t" $0 }
-    ' "$HISTORY_FILE" - | sort -t $'\t' -k1,1rn -k2,2n | cut -f 3-
+        { listed[$0] = 1; print ($0 in score ? score[$0] : 0) "\t" FNR "\t" $0 }
+        END { for (dir in score) if (!(dir in listed) && score[dir] >= min) print score[dir] "\t0\t" dir }
+    ' "$HISTORY_FILE" - | sort -t $'\t' -k1,1rn -k2,2n | while IFS=$'\t' read -r score index dir; do
+        # added dirs only show while they still exist
+        [[ $index == 0 && ! -d ${dir/#\~/$HOME} ]] && continue
+        printf '%s\n' "$dir"
+    done
 }
 
 # logs a picked dir for frecency_sort, keeping the file small since old visits barely count
