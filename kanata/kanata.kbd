@@ -20,6 +20,10 @@
 ;; ctrl-alt-kp0 on n, which the AeroSpace config binds to workspaces 1-9 and 0,
 ;; plus ctrl-alt-kp- on space for workspace 10
 ;; (bare = switch, hold d for shift = move window).
+;; Tapping h / ; on the win layer sends ctrl-alt-left/right: focus monitor
+;; left/right (hold d for shift = move workspace to that monitor).
+;; y / p on the win layer send ctrl-alt-shift-left/right directly: move
+;; workspace to the monitor left/right without holding d.
 
 (defcfg
 ;; Set to no if you only use the keys defined in defsrc.
@@ -88,6 +92,11 @@
   sym-k (tap-hold-release $tap-time $hold-time (unicode U+0028) rsft)  ;; (
   sym-l (tap-hold-release $tap-time $hold-time (unicode U+0029) rctl)  ;; )
   sym-; (tap-hold-release $tap-time $hold-time (unicode U+0027) ralt)  ;; apostrophe
+
+  ;; win-layer h / ; (tap = focus monitor left / right, hold = mod;
+  ;; with d held for shift = move workspace to that monitor)
+  win-h (tap-hold-release $tap-time $hold-time C-A-left  lmet)
+  win-; (tap-hold-release $tap-time $hold-time C-A-right ralt)
 
   ;; num-layer home-row mods (tap = digit, hold = mod)
   num-5 (tap-hold-release $tap-time $hold-time 5 rsft)
@@ -165,8 +174,8 @@
 (deflayer win
     _    _     _    _    _    _   _     _    _    _    _     _     _
     _    _     _    _    _       _    _    _    _    _       _    _    _
-  _              _    _    _    _    _       _    C-A-kp7 C-A-kp8 C-A-kp9  _    _    _    _
-  _              lalt lctl lsft _    lmet    lmet C-A-kp4 C-A-kp5 C-A-kp6  ralt _    _
+  _              _    _    _    _    _       C-A-S-left C-A-kp7 C-A-kp8 C-A-kp9  C-A-S-right _    _    _
+  _              lalt lctl lsft _    lmet    @win-h C-A-kp4 C-A-kp5 C-A-kp6  @win-; _    _
   _      _       _    _    _    _    _       C-A-kp0 C-A-kp1 C-A-kp2 C-A-kp3  _    _
          _    _    _          C-A-kp-           _    _
 )
