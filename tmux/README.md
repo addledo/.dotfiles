@@ -57,7 +57,7 @@ The session you're currently in isn't listed, so you can't close it by accident.
 
 ## Session names
 
-A session is named after its path relative to your home folder: `~/Chester/CO6071` becomes `Chester/CO6071`. Folders outside your home folder keep their full path (`/usr/local`).
+A session is named after its path relative to your home folder: `~/Chester/CO6071` becomes `Chester/CO6071`. Folders outside your home folder keep their full path (`/usr/local`). The home folder itself is named `home`, because tmux reads `-t ~` as the marked pane rather than a session called `~`.
 
 tmux doesn't allow `.` or `:` in session names, so they become `_`: `~/.dotfiles/tmux` becomes `_dotfiles/tmux`. The `status-left` setting in `tmux.conf` shows a leading `_` as `.` in the status bar. Real underscores (`gb_app`) are shown as they are.
 

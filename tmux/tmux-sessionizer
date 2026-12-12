@@ -491,7 +491,8 @@ else
     # session name is the path relative to home, e.g. ~/Chester/swift -> Chester/swift
     selected_name="${selected%/}"
     selected_name="${selected_name#"$HOME"/}"
-    [[ $selected_name == "$HOME" ]] && selected_name="~"
+    # not "~": tmux reads "-t ~" as the marked pane, so a session named that can't be targeted
+    [[ $selected_name == "$HOME" ]] && selected_name="home"
     selected_name=$(tr . _ <<< "$selected_name")
 fi
 
