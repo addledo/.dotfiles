@@ -131,6 +131,13 @@ ctrl-alt-shift-keypad8 = 'move-node-to-workspace 8'
 ctrl-alt-shift-keypad9 = 'move-node-to-workspace 9'
 ctrl-alt-shift-keypadMinus = 'move-node-to-workspace 10'
 
+# Monitors — kanata WIN layer tap h / ; (hold d for shift = move workspace).
+# See: https://nikitabobko.github.io/AeroSpace/commands#focus-monitor
+ctrl-alt-left        = 'focus-monitor left'
+ctrl-alt-right       = 'focus-monitor right'
+ctrl-alt-shift-left  = 'move-workspace-to-monitor left'
+ctrl-alt-shift-right = 'move-workspace-to-monitor right'
+
 # See: https://nikitabobko.github.io/AeroSpace/commands#workspace-back-and-forth
 alt-tab = 'workspace-back-and-forth'
 # See: https://nikitabobko.github.io/AeroSpace/commands#move-workspace-to-monitor
