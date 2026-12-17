@@ -28,6 +28,8 @@
 (defcfg
 ;; Set to no if you only use the keys defined in defsrc.
   process-unmapped-keys yes
+;; Only grab the built-in keyboard; external boards (Glove80, Ferris) have their own firmware.
+  macos-dev-names-include ("Apple Internal Keyboard / Trackpad")
 ;; Even diagonals: share acceleration between axes and send both together.
   movemouse-inherit-accel-state yes
   movemouse-smooth-diagonals yes
